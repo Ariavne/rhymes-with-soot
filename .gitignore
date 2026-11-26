@@ -28,3 +28,7 @@ sites/*
 
 # OS
 .DS_Store
+
+# python bytecode
+*.pyc
+*.pyo

@@ -302,7 +302,7 @@ def _content_disposition(name: str, attachment: bool) -> str:
 
 def serve_encrypted(path: str, mimetype: str, download_name: str,
                     as_attachment: bool = False):
-    """Serve a stored file (encrypted or plaintext) with RFC 7233 Range support.
+    """Serve a stored file with RFC 7233 Range support.
     Only single byte ranges are served (the common client case); anything else
     is 416. Streams in fixed blocks so large files never load into memory."""
     from flask import request, Response

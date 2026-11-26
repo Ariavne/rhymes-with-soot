@@ -249,8 +249,7 @@ def test_create_app_refuses_without_key(tmp_path, monkeypatch):
 def test_key_stores_ciphertext_and_round_trips(tmp_path, monkeypatch):
     import rhymes_with_soot.storage as storage_mod
 
-    # The storage module caches its key process-wide; start clean so the
-    # keyed app below is the one that resolves it.
+    # Start clean so the keyed app below is the one that resolves the key.
     monkeypatch.setattr(storage_mod, "_key", None)
     app = _keyed_app(tmp_path)
 

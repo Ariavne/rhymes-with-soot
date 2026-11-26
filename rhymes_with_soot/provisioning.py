@@ -181,15 +181,7 @@ def _access_pairs(access):
 
 
 def provision_users(app):
-    """Load users from the site's users.json into the database.
-
-    Any problem with the file (unparseable JSON, a malformed entry, a
-    reserved username, a policy-non-compliant password, a missing or invalid
-    role) raises ProvisioningError without creating a single user. After
-    provisioning, the database must hold at least one admin — an empty or
-    missing users.json that leaves none raises ProvisioningError as well, so
-    the app cannot start with no one able to manage it.
-    """
+    """Load users from the site's users.json into the database."""
     from rhymes_with_soot.access import UserAccess, declared_keys
     from rhymes_with_soot.db import get_session
     from rhymes_with_soot.models import User
@@ -240,9 +232,8 @@ def provision_users(app):
     session = get_session()
     declared = declared_keys()
     try:
-        # The database must hold at least one admin; check before writing so
-        # a users.json that provisions only regular users refuses without
-        # creating a single user.
+        # Check before writing so a users.json that provisions only regular
+        # users refuses without creating a single user.
         existing_admins = session.query(User).filter_by(role="admin").count()
         new_admin = any(
             entry["role"] == "admin" for entry in users_data.values()
@@ -258,7 +249,6 @@ def provision_users(app):
                 existing = session.query(User).filter_by(username=username).first()
             if existing is not None:
                 continue
-            # users.json is the operator's list of seeded accounts.
             session.add(User(
                 username=username,
                 password_hash=generate_password_hash(entry["password"]),

@@ -13,7 +13,7 @@ RESERVED_USERNAMES = frozenset({"admin", "administrator", ".", ".."})
 
 
 def is_reserved_username(username):
-    """True when the username is reserved (case-insensitive)."""
+    """True when the username is reserved."""
     return username.lower() in RESERVED_USERNAMES
 
 

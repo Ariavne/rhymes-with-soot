@@ -1,36 +1,39 @@
-"""Admin panels: extra operator pages a site hangs off the /admin page.
+"""Admin panels: operator panels a site hangs off the framework's /admin page.
 
-A site registers a panel at import time (the same pattern as
-register_user_purge) with a label and the Flask endpoint that renders the
-page. The admin page renders one link per registered panel, so a site's
-operator pages live under the framework's admin page without the framework
-knowing anything about them.
+/admin is a single page of collapsible folders: the built-in Users panel plus
+one folder per panel a site registers. A site registers a panel at import time
+(the same pattern as register_user_purge) with a label and a ``fragment``
+callable that returns the HTML the folder shows when expanded. The framework
+renders each fragment inside its folder.
 """
 from dataclasses import dataclass
+from typing import Callable
 
 
 @dataclass(frozen=True)
 class AdminPanel:
-    """One link the admin page renders: a label plus the endpoint it opens."""
+    """One folder on the /admin page: a label plus the content it shows.
+
+    ``fragment`` is a callable returning the HTML shown when the folder is
+    expanded (typically ``render_template`` of a fragment template)."""
 
     label: str
-    endpoint: str
+    fragment: Callable[[], str]
 
 
 _PANELS = []
 
 
-def register_admin_panel(label, endpoint):
-    """Declare an operator page linked from the /admin page.
+def register_admin_panel(label, fragment):
+    """Declare a panel shown as a folder on the /admin page.
 
-    Call at import time. ``endpoint`` is a Flask endpoint name (the admin
-    page resolves it with url_for when it renders)."""
+    Call at import time. ``fragment`` is a callable returning an HTML string."""
     if not isinstance(label, str) or not label.strip():
         raise ValueError("an admin panel needs a non-empty label")
-    if not isinstance(endpoint, str) or not endpoint.strip():
-        raise ValueError("an admin panel needs an endpoint name")
-    _PANELS.append(AdminPanel(label.strip(), endpoint.strip()))
-    return endpoint
+    if not callable(fragment):
+        raise ValueError("an admin panel needs a fragment callable")
+    _PANELS.append(AdminPanel(label.strip(), fragment))
+    return fragment
 
 
 def list_admin_panels():

@@ -1,8 +1,7 @@
 """Static route tests: legitimate files resolve, path traversal is confined.
 
-Regression test for the /static/<path> traversal: _find_static must refuse any
-request whose resolved path escapes the static folder, whether via ``../`` or
-a symlink planted inside it.
+_find_static must refuse any request whose resolved path escapes the static
+folder, whether via ``../`` or a symlink planted inside it.
 """
 import os
 

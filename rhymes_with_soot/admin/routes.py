@@ -1,18 +1,21 @@
 """Framework admin: account management for site operators.
 
-Admins manage accounts and access — create a user, change a user's role,
-force a password reset, delete a user, and grant or revoke the site's
-declared accesses. The page shows usernames, roles, creation dates, and
-access grants and nothing else: an admin can never view or recover another
-user's data, on this site or any other.
+The /admin page is a single page of collapsible panels: the built-in Users
+panel plus one panel per panel a site registers (see admin/panels.py). Admins
+manage accounts and access — create a user, change a user's role, force a
+password reset, delete a user, and grant or revoke the site's declared
+accesses. The page shows usernames, roles, creation dates, and access grants
+and nothing else: an admin can never view or recover another user's data, on
+this site or any other.
 """
 import logging
 import re
 import secrets
 
-from flask import Blueprint, jsonify, request, render_template, url_for, abort
+from flask import Blueprint, g, jsonify, request, render_template, abort
 from werkzeug.security import generate_password_hash
 
+from rhymes_with_soot.admin.panels import AdminPanel, list_admin_panels
 from rhymes_with_soot.admin.passwords import (
     is_reserved_username,
     validate_password,
@@ -64,28 +67,15 @@ def _access_groups():
     return groups
 
 
-def _panels():
-    from rhymes_with_soot.admin import list_admin_panels
+def _users_context():
+    """The context the Users panel fragment renders with.
 
-    panels = [("Users", url_for("admin.users_page"))]
-    panels.extend((p.label, url_for(p.endpoint))
-                  for p in list_admin_panels())
-    return panels
-
-
-def _landing():
-    return render_template("admin.html", panels=_panels(),
-                           current=None)
-
-
-def _page(error=None, notice=None):
-    from rhymes_with_soot.access import list_access_defs
+    The panel is driven by ?user= (links) or the user= form field the panel's
+    own actions carry; an unknown or missing value leaves the user editor
+    empty."""
     from rhymes_with_soot.admin import user_purge
 
     users = _user_list()
-    # The user panel is driven by ?user= (links) or the user= form field the
-    # panel's own actions carry; an unknown or missing value leaves the right
-    # pane empty.
     selected = request.args.get("user") or request.form.get("user", "")
     selected_role = None
     if selected:
@@ -96,15 +86,40 @@ def _page(error=None, notice=None):
         else:
             selected = None
 
-    return render_template("admin_users.html", users=users, panels=_panels(),
-                           current="Users",
-                           access_defs=list_access_defs(),
-                           access_groups=_access_groups(),
-                           access_grants=_access_grants(),
-                           selected_user=selected,
-                           su_role=selected_role,
-                           has_purge=bool(user_purge),
-                           error=error, notice=notice)
+    return {
+        "users": users,
+        "selected_user": selected,
+        "su_role": selected_role,
+        "access_groups": _access_groups(),
+        "access_grants": _access_grants(),
+        "has_purge": bool(user_purge),
+        "error": g.get("admin_error"),
+        "notice": g.get("admin_notice"),
+    }
+
+
+def _users_panel(context):
+    def fragment():
+        return render_template("admin_users_fragment.html", **context)
+
+    return AdminPanel(label="Users", fragment=fragment)
+
+
+def _panels(context):
+    """The page's panels as (label, body) pairs: the built-in Users panel,
+    then the site's in registration order, each rendered to the HTML its
+    folder shows."""
+    panels = [_users_panel(context)] + list_admin_panels()
+    return [(p.label, p.fragment()) for p in panels]
+
+
+def _render_page():
+    ctx = _users_context()
+    open_label = ("Users"
+                  if ctx["selected_user"] or ctx["error"] or ctx["notice"]
+                  else None)
+    return render_template("admin.html", panels=_panels(ctx),
+                           open_label=open_label)
 
 
 def _password_error(problems):
@@ -221,13 +236,7 @@ def _apply_access(session, username, current, desired):
 @admin_bp.route("/admin", methods=["GET"])
 @admin_required
 def index():
-    return _landing()
-
-
-@admin_bp.route("/admin/users", methods=["GET"])
-@admin_required
-def users_page():
-    return _page()
+    return _render_page()
 
 
 @admin_bp.route("/admin/users", methods=["POST"])
@@ -239,26 +248,31 @@ def create_user():
         role = "user"
 
     if not _USERNAME_RE.match(username):
-        return _page(error="Username must be 1-64 characters: "
-                            "letters, numbers, '.', '_' or '-'.")
+        g.admin_error = ("Username must be 1-64 characters: "
+                         "letters, numbers, '.', '_' or '-'.")
+        return _render_page()
     if is_reserved_username(username):
-        return _page(error=f"Username {username!r} is reserved; "
-                            "choose a different name.")
+        g.admin_error = (f"Username {username!r} is reserved; "
+                         "choose a different name.")
+        return _render_page()
 
     password, pw_error = _password_pair()
     if pw_error:
-        return _page(error=pw_error)
+        g.admin_error = pw_error
+        return _render_page()
 
     problems = validate_password(password)
     if problems:
-        return _page(error=_password_error(problems))
+        g.admin_error = _password_error(problems)
+        return _render_page()
 
     from rhymes_with_soot.db import get_session
     from rhymes_with_soot.models import User
 
     session = get_session()
     if session.query(User).filter_by(username=username).first() is not None:
-        return _page(error="That username is already taken.")
+        g.admin_error = "That username is already taken."
+        return _render_page()
 
     session.add(User(username=username,
                      password_hash=generate_password_hash(password),
@@ -266,7 +280,8 @@ def create_user():
     session.commit()
     logger.info("Admin %s created %s %s",
                 get_current_user().username, role, username)
-    return _page(notice="Created %s as %s." % (username, role))
+    g.admin_notice = "Created %s as %s." % (username, role)
+    return _render_page()
 
 
 @admin_bp.route("/admin/users/<username>/role", methods=["POST"])
@@ -284,19 +299,22 @@ def set_role(username):
 
     role = request.form.get("role", "")
     if role not in ROLES:
-        return _page(error="Role must be 'user' or 'admin'.")
+        g.admin_error = "Role must be 'user' or 'admin'."
+        return _render_page()
 
     # Changing one's own role is never allowed: a demotion could strand the
     # site with no admin, and self-elevation is how an admin multiplies
     # their own reach.
     if username == current.username:
-        return _page(error="You cannot change your own role.")
+        g.admin_error = "You cannot change your own role."
+        return _render_page()
 
     user.role = role
     session.commit()
     logger.info("Admin %s set %s's role to %s",
                 current.username, username, role)
-    return _page(notice="Set %s's role to %s." % (username, role))
+    g.admin_notice = "Set %s's role to %s." % (username, role)
+    return _render_page()
 
 
 @admin_bp.route("/admin/users/<username>/reset", methods=["POST"])
@@ -312,17 +330,20 @@ def reset_password(username):
 
     password, pw_error = _password_pair()
     if pw_error:
-        return _page(error=pw_error)
+        g.admin_error = pw_error
+        return _render_page()
 
     problems = validate_password(password)
     if problems:
-        return _page(error=_password_error(problems))
+        g.admin_error = _password_error(problems)
+        return _render_page()
 
     user.password_hash = generate_password_hash(password)
     session.commit()
     logger.info("Admin %s forced a password reset for %s",
                 get_current_user().username, username)
-    return _page(notice="Password reset for %s." % username)
+    g.admin_notice = "Password reset for %s." % username
+    return _render_page()
 
 
 @admin_bp.route("/admin/users/<username>/delete", methods=["POST"])
@@ -333,7 +354,8 @@ def delete_user(username):
 
     current = get_current_user()
     if username == current.username:
-        return _page(error="You cannot delete your own account.")
+        g.admin_error = "You cannot delete your own account."
+        return _render_page()
 
     session = get_session()
     user = session.query(User).filter_by(username=username).first()
@@ -342,7 +364,8 @@ def delete_user(username):
 
     # Destructive: the form must carry the username typed back.
     if request.form.get("confirm", "") != username:
-        return _page(error="Type the username to confirm the deletion.")
+        g.admin_error = "Type the username to confirm the deletion."
+        return _render_page()
 
     # A site may hook a purge to remove the user's data before the row goes.
     from rhymes_with_soot.admin import user_purge
@@ -352,13 +375,15 @@ def delete_user(username):
         except Exception:
             logger.exception("User purge failed for %s; aborting deletion",
                              username)
-            return _page(error="Deleting %s failed: removing the user's "
-                               "data raised an error." % username)
+            g.admin_error = ("Deleting %s failed: removing the user's "
+                             "data raised an error." % username)
+            return _render_page()
 
     session.delete(user)
     session.commit()
     logger.info("Admin %s deleted user %s", current.username, username)
-    return _page(notice="Deleted %s." % username)
+    g.admin_notice = "Deleted %s." % username
+    return _render_page()
 
 
 @admin_bp.route("/admin/users/<username>/purge", methods=["POST"])
@@ -376,21 +401,24 @@ def purge_user(username):
         abort(404)
 
     if request.form.get("confirm", "") != username:
-        return _page(error="Type the username to confirm.")
+        g.admin_error = "Type the username to confirm."
+        return _render_page()
 
     if not user_purge:
-        return _page(error="This site registers no user data to purge.")
+        g.admin_error = "This site registers no user data to purge."
+        return _render_page()
 
     for purge in user_purge:
         try:
             purge(username)
         except Exception:
             logger.exception("User purge failed for %s", username)
-            return _page(error="Removing %s's data raised an error."
-                         % username)
+            g.admin_error = "Removing %s's data raised an error." % username
+            return _render_page()
     logger.info("Admin %s purged the data of %s",
                 get_current_user().username, username)
-    return _page(notice="Removed %s's data." % username)
+    g.admin_notice = "Removed %s's data." % username
+    return _render_page()
 
 
 @admin_bp.route("/admin/users/<username>/access", methods=["POST"])

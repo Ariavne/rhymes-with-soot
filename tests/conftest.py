@@ -47,7 +47,6 @@ def pytest_sessionfinish(session, exitstatus):
 SECRET_KEY = "test-secret-key-0123456789abcdef0123456789abcdef"
 ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-# Test blueprint
 # Exercises the framework's security hooks: /protected uses login_required,
 # /echo is a state-changing route that must pass CSRF, /page renders a logged-in
 # page carrying a fresh CSRF token, and /raise triggers the error handlers.
@@ -102,7 +101,6 @@ def raise_code():
     abort(request.args.get("code", 404, type=int))
 
 
-# Fixtures
 @pytest.fixture
 def app(tmp_path):
     db_path = tmp_path / "test.db"

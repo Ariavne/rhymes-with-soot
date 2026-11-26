@@ -140,9 +140,7 @@ def register_access(key, label, *, kind="toggle", choices=(), default=None,
     """Declare an access this site uses.
 
     Call at import time (the site's models module is the natural place),
-    like register_setting / register_migration. Declared accesses are the
-    only keys the admin's access editor can grant; enforcement accepts any
-    well-formed key and value, declared or not.
+    like register_setting / register_migration.
 
     ``kind`` is "toggle" (default), "select", "multi", or "number". For
     "select" and "multi", ``choices`` is a non-empty sequence of (value,
@@ -194,9 +192,7 @@ def load_accesses(username):
 
 
 def _full_grants():
-    """The grants an admin holds: every declared access at its full value set.
-    A role alone confers every capability the site declares, so the grants
-    table is not consulted for an admin."""
+    """The grants an admin holds."""
     grants = {}
     for d in _ACCESS_DEFS:
         if d.kind == "toggle":
@@ -209,9 +205,8 @@ def _full_grants():
 
 
 def _accesses_for(user):
-    """The user's {key: set of values}; an admin holds every declared access
-    fully. Within a request it is loaded once and cached, because grants
-    cannot change mid-request."""
+    """The user's {key: set of values}. Within a request it is loaded once
+    and cached, because grants cannot change mid-request."""
     if user.role == "admin":
         return _full_grants()
     username = user.username

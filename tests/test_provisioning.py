@@ -60,7 +60,6 @@ def test_provisions_new_users(app):
     provision_users(app)
     users = _users(app)
     assert set(users) == {"alice", "bob"}
-    # Passwords are stored hashed, not plaintext.
     assert users["alice"].password_hash != ALICE
     assert check_password_hash(users["alice"].password_hash, ALICE)
 

@@ -14,6 +14,5 @@ class SiteTemplateConfig(BaseConfig):
     SESSION_COOKIE = "site_template_session"
     CSRF_COOKIE = "site_template_csrf"
 
-    # At-rest encryption key. Required: the app refuses to start without it.
     ENCRYPTION_KEY = os.environ.get("SITE_TEMPLATE_ENCRYPTION_KEY")
     ENCRYPTION_KEYFILE = os.environ.get("SITE_TEMPLATE_ENCRYPTION_KEYFILE")

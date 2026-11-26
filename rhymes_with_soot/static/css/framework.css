@@ -122,39 +122,51 @@ textarea:focus-visible {
   margin-bottom: 8px;
   font-size: 24px;
 }
-.admin-panels {
+.admin-folders {
   display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.admin-panel-link {
-  display: inline-block;
-  padding: 5px 12px;
-  border: 1px solid #444;
-  border-radius: 4px;
-  background: #2a2a4a;
-  color: #e0e0e0;
-  font-size: 13px;
-}
-.admin-panel-link:hover {
-  background: #3a3a5a;
-  text-decoration: none;
-}
-.admin-panel-link.active {
-  background: #1565c0;
-  border-color: #1565c0;
-  color: #fff;
-}
-/* Landing layout: the panels are the page, so they read as cards. */
-.admin-panels-landing {
   flex-direction: column;
-  align-items: flex-start;
   gap: 10px;
 }
-.admin-panels-landing .admin-panel-link {
-  width: 100%;
+.admin-folder {
+  border: 1px solid #444;
+  border-radius: 8px;
+  background: #16213e;
+}
+.admin-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 12px 16px;
+  cursor: pointer;
   font-size: 15px;
+  color: #e0e0e0;
+  list-style: none;
+  user-select: none;
+}
+.admin-folder-head::-webkit-details-marker {
+  display: none;
+}
+.admin-chevron {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #8ab4f8;
+  border-bottom: 2px solid #8ab4f8;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+.admin-folder[open] > .admin-folder-head .admin-chevron {
+  transform: rotate(45deg);
+}
+.admin-folder-title {
+  font-weight: 600;
+}
+.admin-folder-body {
+  padding: 14px 16px 16px;
+  border-top: 1px solid #2a2a4a;
+}
+.admin-folder-link {
+  margin: 0;
 }
 .new-user-btn {
   display: block;

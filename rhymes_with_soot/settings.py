@@ -213,8 +213,7 @@ class EncryptedJSON(TypeDecorator):
 
 
 class UserSetting(Base):
-    """One setting for one user. ``value`` is any JSON document,
-    encrypted at rest."""
+    """One setting for one user. ``value`` is any JSON document."""
 
     __tablename__ = "user_settings"
 

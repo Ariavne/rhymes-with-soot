@@ -284,12 +284,26 @@ an account is created — admin create, forced reset, and `users.json` provision
 ## Administration
 
 The framework admin (see [`admin/routes.py`](rhymes_with_soot/admin/routes.py)) is
-account management only. The `/admin` page shows usernames, roles, and creation
-dates and nothing else — an admin can never view or recover another user's data.
+account management only. The `/admin` page is a single page of collapsible
+panels — the built-in **Users** panel plus one panel per panel a site registers
+(see [`admin/panels.py`](rhymes_with_soot/admin/panels.py)). Each panel is a
+folder, collapsed by default, that expands in place to show the panel's
+content, so the whole admin UI is one page with no separate page per panel.
+The Users panel shows usernames, roles, and creation dates and nothing else —
+an admin can never view or recover another user's data.
+
+A site registers a panel at import time with a label and a `fragment`
+callable; the HTML the fragment returns is embedded in the folder:
+
+```python
+from rhymes_with_soot.admin import register_admin_panel
+
+register_admin_panel("MCP servers", mcp_admin_fragment)
+```
 
 | Route | Action |
 | --- | --- |
-| `GET /admin` | User list. |
+| `GET /admin` | The admin page; `?user=` opens the Users panel on that user. |
 | `POST /admin/users` | Create a user (`username`, `role`, `password`, `confirm`). |
 | `POST /admin/users/<username>/reset` | Force a password reset. |
 | `POST /admin/users/<username>/delete` | Delete a user (not the admin's own account). |

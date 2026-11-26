@@ -1,4 +1,4 @@
-"""Admin panel hook tests: a site's registered panels render as links on /admin."""
+"""Admin panel hook tests: a site's registered panels render as folders on /admin."""
 import re
 
 import pytest
@@ -21,38 +21,57 @@ def clean_panels():
 
 
 def test_register_and_list(clean_panels):
-    register_admin_panel("Reports", "reports.page")
-    panels = list_admin_panels()
-    assert [(p.label, p.endpoint) for p in panels] == [("Reports", "reports.page")]
+    register_admin_panel("Reports", lambda: "<p>Reports</p>")
+    (panel,) = list_admin_panels()
+    assert panel.label == "Reports"
+    assert panel.fragment() == "<p>Reports</p>"
 
 
 def test_register_rejects_bad_args(clean_panels):
     with pytest.raises(ValueError):
-        register_admin_panel("", "x")
+        register_admin_panel("", lambda: "")
     with pytest.raises(ValueError):
-        register_admin_panel("Label", "")
+        register_admin_panel("Reports", "not callable")
     assert list_admin_panels() == []
 
 
-def test_panel_link_renders_on_admin(app, clean_panels):
-    # test.page is an existing endpoint in the test blueprint.
-    register_admin_panel("Reports", "test.page")
+def test_panel_fragment_renders_in_folder(app, clean_panels):
+    register_admin_panel("Reports", lambda: "<p>Reports content</p>")
     make_user(app, "root", GOOD_PW, role="admin")
     client = app.test_client()
     login(client, "root", GOOD_PW)
     body = client.get("/admin").get_data(as_text=True)
-    assert 'class="admin-panel-link"' in body
-    assert 'href="/t/page"' in body
+    assert 'class="admin-folder"' in body
+    assert "Reports content" in body
     assert "Reports" in body
 
 
-def test_admin_page_without_panels_lists_only_users(app, clean_panels):
-    # User management is a framework panel, so the nav is always present;
-    # with no site panels registered it lists only Users.
+def test_folders_collapsed_by_default(app, clean_panels):
+    register_admin_panel("Reports", lambda: "<p>Reports content</p>")
     make_user(app, "root", GOOD_PW, role="admin")
     client = app.test_client()
     login(client, "root", GOOD_PW)
     body = client.get("/admin").get_data(as_text=True)
-    links = re.findall(r'class="admin-panel-link"', body)
-    assert len(links) == 1
-    assert 'href="/admin/users">Users</a>' in body
+    assert 'class="admin-folder" open' not in body
+
+
+def test_users_folder_opens_with_selected_user(app, clean_panels):
+    make_user(app, "root", GOOD_PW, role="admin")
+    client = app.test_client()
+    login(client, "root", GOOD_PW)
+    assert 'class="admin-folder" open' not in \
+        client.get("/admin").get_data(as_text=True)
+    assert 'class="admin-folder" open' in \
+        client.get("/admin?user=root").get_data(as_text=True)
+
+
+def test_admin_page_without_panels_lists_only_users(app, clean_panels):
+    # The Users panel is a framework panel, so the page always has at least
+    # one folder; with no site panels registered it has only Users.
+    make_user(app, "root", GOOD_PW, role="admin")
+    client = app.test_client()
+    login(client, "root", GOOD_PW)
+    body = client.get("/admin").get_data(as_text=True)
+    folders = re.findall(r'<details class="admin-folder"', body)
+    assert len(folders) == 1
+    assert "Users" in body

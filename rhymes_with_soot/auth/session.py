@@ -1,4 +1,4 @@
-"""Stateless signed cookie session. Valid on any worker; no server-side store.
+"""Stateless signed cookie session. Valid on any worker.
 Each cookie is bound to the password hash it was minted under, so a forced
 password reset invalidates every existing session for that user."""
 import hashlib

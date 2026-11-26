@@ -13,6 +13,9 @@ Commands:
 run/start/restart also accept ``--host IP`` (default 0.0.0.0, all
 interfaces, so other devices on the network can reach the server); use
 ``--host 127.0.0.1`` to keep the server local-only.
+
+run/start/restart/stop/status also accept ``--path SITE_ROOT``: the external
+site repo where the site's package dir and its ``.venv`` live.
 """
 import argparse
 import sys
@@ -49,10 +52,16 @@ def main(argv=None):
         p.add_argument("--host", default=DEFAULT_HOST,
                        help="listen address (default 0.0.0.0, all "
                             "interfaces); use 127.0.0.1 to keep it local")
+        p.add_argument("--path", default=None,
+                       help="external site root (the repo holding the site's "
+                            "package dir and its .venv)")
 
     for cmd in ("stop", "status"):
         p = sub.add_parser(cmd, help=f"{cmd} the site's dev server")
         p.add_argument("site")
+        p.add_argument("--path", default=None,
+                       help="external site root (the repo holding the site's "
+                            "package dir and its .venv)")
 
     args = parser.parse_args(argv)
 
@@ -60,13 +69,13 @@ def main(argv=None):
         if args.command == "init":
             _cmd_init(args.site)
         elif args.command in ("run", "start"):
-            _cmd_run(args.site, args.port, args.host)
+            _cmd_run(args.site, args.port, args.host, args.path)
         elif args.command == "restart":
-            _cmd_restart(args.site, args.port, args.host)
+            _cmd_restart(args.site, args.port, args.host, args.path)
         elif args.command == "stop":
-            _cmd_stop(args.site)
+            _cmd_stop(args.site, args.path)
         elif args.command == "status":
-            _cmd_status(args.site)
+            _cmd_status(args.site, args.path)
     except (RunnerError, ScaffoldError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
@@ -95,32 +104,32 @@ def _lan_notice(port, host):
                   f"it at http://{ip}:{port}")
 
 
-def _cmd_run(name, port, host):
-    pid, port = start(name, port, host)
+def _cmd_run(name, port, host, site_root=None):
+    pid, port = start(name, port, host, site_root=site_root)
     print(f"{name} running (pid {pid}) at {status_url(port, host)}")
     _lan_notice(port, host)
 
 
-def _cmd_restart(name, port, host):
-    pid, port = restart(name, port, host)
+def _cmd_restart(name, port, host, site_root=None):
+    pid, port = restart(name, port, host, site_root=site_root)
     print(f"{name} restarted (pid {pid}) at {status_url(port, host)}")
     _lan_notice(port, host)
 
 
-def _cmd_stop(name):
-    pid = stop(name)
+def _cmd_stop(name, site_root=None):
+    pid = stop(name, site_root=site_root)
     if pid is None:
         print(f"{name} is not running")
     else:
         print(f"{name} stopped (pid {pid})")
 
 
-def _cmd_status(name):
-    pid = read_pid(name)
+def _cmd_status(name, site_root=None):
+    pid = read_pid(name, site_root=site_root)
     if pid is None:
         print(f"{name}: stopped")
     else:
-        port = remembered_port(name) or "?"
+        port = remembered_port(name, site_root=site_root) or "?"
         print(f"{name}: running (pid {pid}) on port {port}")
 
 

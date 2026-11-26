@@ -1,7 +1,6 @@
 """Application factory.
-create_app(config_class, blueprints) builds the Flask app: registers the framework
-auth blueprint first, then the site's blueprints in order. The site's templates/ and
-static/ (located next to its config file) shadow the framework's by filename."""
+The site's templates/ and static/ (located next to its config file) shadow
+the framework's by filename."""
 import hashlib
 import inspect
 import logging

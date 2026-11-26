@@ -15,6 +15,10 @@ All dev state (env, DB, uploads, users, log, pid, port) lives in the site's
 own ``sites/<name>/dev/`` directory, so each site is a self-contained
 plugin. Relative env paths resolve against the repo root, which is the
 server's cwd.
+
+A site that lives in its own repo is run with ``site_root`` set to that repo's
+root: the dev dir is ``<site_root>/<name>/dev/``, the venv is
+``<site_root>/.venv/``, and the server's cwd is ``<site_root>``.
 """
 import os
 import signal
@@ -57,33 +61,35 @@ class RunnerError(Exception):
     pass
 
 
-def _dev_dir(name, root=REPO_ROOT):
+def _dev_dir(name, root=REPO_ROOT, site_root=None):
+    if site_root is not None:
+        return os.path.join(site_root, name, "dev")
     return os.path.join(root, "sites", name, "dev")
 
 
-def env_file(name, root=REPO_ROOT):
-    return os.path.join(root, "sites", name, "dev", ".env.dev")
+def env_file(name, root=REPO_ROOT, site_root=None):
+    return os.path.join(_dev_dir(name, root, site_root), ".env.dev")
 
 
-def pidfile(name, root=REPO_ROOT):
-    return os.path.join(_dev_dir(name, root), "server.pid")
+def pidfile(name, root=REPO_ROOT, site_root=None):
+    return os.path.join(_dev_dir(name, root, site_root), "server.pid")
 
 
-def portfile(name, root=REPO_ROOT):
-    return os.path.join(_dev_dir(name, root), "server.port")
+def portfile(name, root=REPO_ROOT, site_root=None):
+    return os.path.join(_dev_dir(name, root, site_root), "server.port")
 
 
-def remembered_port(name, root=REPO_ROOT):
+def remembered_port(name, root=REPO_ROOT, site_root=None):
     """The site's dev port, or None."""
     try:
-        with open(portfile(name, root), "r", encoding="utf-8") as f:
+        with open(portfile(name, root, site_root), "r", encoding="utf-8") as f:
             return int(f.read().strip())
     except (OSError, ValueError):
         return None
 
 
-def logfile(name, root=REPO_ROOT):
-    return os.path.join(_dev_dir(name, root), "server.log")
+def logfile(name, root=REPO_ROOT, site_root=None):
+    return os.path.join(_dev_dir(name, root, site_root), "server.log")
 
 
 def load_dotenv(path):
@@ -103,8 +109,9 @@ def load_dotenv(path):
                 os.environ[key] = value
 
 
-def _venv_flask(root=REPO_ROOT):
-    venv = os.path.join(root, ".venv", "bin", "flask")
+def _venv_flask(root=REPO_ROOT, site_root=None):
+    base = site_root if site_root is not None else root
+    venv = os.path.join(base, ".venv", "bin", "flask")
     if not os.path.exists(venv):
         raise RunnerError(
             f"{venv} not found: create the project venv first "
@@ -122,9 +129,9 @@ def _alive(pid):
         return False
 
 
-def read_pid(name, root=REPO_ROOT):
+def read_pid(name, root=REPO_ROOT, site_root=None):
     """Return the running server's PID, or None."""
-    path = pidfile(name, root)
+    path = pidfile(name, root, site_root)
     try:
         with open(path, "r", encoding="utf-8") as f:
             pid = int(f.read().strip())
@@ -133,7 +140,7 @@ def read_pid(name, root=REPO_ROOT):
     return pid if _alive(pid) else None
 
 
-def _is_dev_server(pid, name):
+def _is_dev_server(pid, name, site_root=None):
     """True when the live process with this pid is the site's dev server.
 
     A stale pidfile can hold a pid the OS has since assigned to an
@@ -145,17 +152,18 @@ def _is_dev_server(pid, name):
             cmdline = f.read().decode("utf-8", "replace")
     except OSError:
         return False
-    return "flask" in cmdline and f"sites.{name}" in cmdline
+    app_module = name if site_root is not None else f"sites.{name}"
+    return "flask" in cmdline and f"--app {app_module}" in cmdline
 
 
-def stop(name, root=REPO_ROOT, timeout=5):
+def stop(name, root=REPO_ROOT, timeout=5, site_root=None):
     """Stop the site's dev server (if running). Returns the stopped PID or None."""
-    pid = read_pid(name, root)
+    pid = read_pid(name, root, site_root)
     if pid is None:
         return None
-    if not _is_dev_server(pid, name):
+    if not _is_dev_server(pid, name, site_root):
         # Stale pidfile: remove it without signaling the reused pid.
-        _rm_pidfile(name, root)
+        _rm_pidfile(name, root, site_root)
         return None
     try:
         os.kill(pid, signal.SIGTERM)
@@ -166,19 +174,19 @@ def stop(name, root=REPO_ROOT, timeout=5):
             os.kill(pid, signal.SIGKILL)
     except OSError:
         pass
-    _rm_pidfile(name, root)
+    _rm_pidfile(name, root, site_root)
     return pid
 
 
-def _rm_pidfile(name, root=REPO_ROOT):
+def _rm_pidfile(name, root=REPO_ROOT, site_root=None):
     try:
-        os.remove(pidfile(name, root))
+        os.remove(pidfile(name, root, site_root))
     except OSError:
         pass
 
 
 def _wait_ready(proc, name, host, port, root, log_path,
-                timeout=STARTUP_TIMEOUT):
+                site_root=None, timeout=STARTUP_TIMEOUT):
     """Wait until the server accepts a connection, or raise RunnerError.
 
     The process is watched while waiting: a failed bind (the port held by
@@ -188,7 +196,7 @@ def _wait_ready(proc, name, host, port, root, log_path,
     deadline = time.time() + timeout
     while time.time() < deadline:
         if proc.poll() is not None:
-            _rm_pidfile(name, root)
+            _rm_pidfile(name, root, site_root)
             raise RunnerError(
                 f"{name} exited during startup; check {log_path}"
             )
@@ -197,73 +205,95 @@ def _wait_ready(proc, name, host, port, root, log_path,
                 return
         except OSError:
             time.sleep(0.3)
-    _rm_pidfile(name, root)
+    _rm_pidfile(name, root, site_root)
     raise RunnerError(
         f"server did not accept connections on {probe_host}:{port} within "
         f"{timeout}s; check {log_path}"
     )
 
 
-def start(name, port=DEFAULT_PORT, host=DEFAULT_HOST, root=REPO_ROOT):
+def start(name, port=DEFAULT_PORT, host=DEFAULT_HOST, root=REPO_ROOT,
+          site_root=None):
     """Start the site's dev server detached. Returns (PID, resolved port).
 
     ``port=None`` uses the site's port (``server.port``, assigned at init),
     falling back to the default; a site with no portfile gets one on its
     first start. Refuses to start a second instance while one is running.
+
+    ``site_root`` points at an external site repo (the site package and its
+    ``.venv`` live under it); it defaults to the in-repo layout.
     """
     port = port if port is not None else (
-        remembered_port(name, root) or DEFAULT_PORT
+        remembered_port(name, root, site_root) or DEFAULT_PORT
     )
-    existing = read_pid(name, root)
+    existing = read_pid(name, root, site_root)
     if existing is not None:
         raise RunnerError(
             f"{name} is already running (pid {existing}); "
             f"use `python -m rhymes_with_soot.dev restart {name}`"
         )
 
-    env_path = env_file(name, root)
+    env_path = env_file(name, root, site_root)
     if not os.path.exists(env_path):
+        if site_root is not None:
+            raise RunnerError(
+                f"no dev environment at {env_path}; create it with the "
+                "site's SOOTCHAT_* values (see the framework repo's "
+                "site_template/dev/.env.dev.example)"
+            )
         raise RunnerError(
             f"no dev environment at {env_path}; "
             f"run `python -m rhymes_with_soot.dev init {name}` first"
         )
     load_dotenv(env_path)
 
-    dev = _dev_dir(name, root)
+    dev = _dev_dir(name, root, site_root)
     os.makedirs(dev, exist_ok=True)
-    log = open(logfile(name, root), "ab")
-    # Both import styles must resolve: `sites.<name>` (repo root on the path)
-    # and top-level `<name>` (sites/ on the path).
+    log = open(logfile(name, root, site_root), "ab")
+    if site_root is not None:
+        # External repo: the package is top-level under site_root, and the
+        # framework is reached from the repo root on the path.
+        app_module = name
+        cwd = site_root
+        path_entries = [root, site_root]
+    else:
+        # In-repo: both import styles resolve — `sites.<name>` (repo root on
+        # the path) and top-level `<name>` (sites/ on the path).
+        app_module = f"sites.{name}"
+        cwd = root
+        path_entries = [root, os.path.join(root, "sites")]
     env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join([root, os.path.join(root, "sites")])
+    env["PYTHONPATH"] = os.pathsep.join(path_entries)
     proc = subprocess.Popen(
         [
-            _venv_flask(root),
-            "--app", f"sites.{name}",
+            _venv_flask(root, site_root),
+            "--app", app_module,
             "run",
             "--host", host,
             "--port", str(port),
             "--no-reload",
         ],
-        cwd=root,
+        cwd=cwd,
         env=env,
         stdout=log,
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
     log.close()
-    with open(pidfile(name, root), "w", encoding="utf-8") as f:
+    with open(pidfile(name, root, site_root), "w", encoding="utf-8") as f:
         f.write(str(proc.pid))
 
-    _wait_ready(proc, name, host, port, root, logfile(name, root))
-    if not os.path.exists(portfile(name, root)):
-        with open(portfile(name, root), "w", encoding="utf-8") as f:
+    _wait_ready(proc, name, host, port, root, logfile(name, root, site_root),
+                site_root)
+    if not os.path.exists(portfile(name, root, site_root)):
+        with open(portfile(name, root, site_root), "w", encoding="utf-8") as f:
             f.write(str(port))
     return proc.pid, port
 
 
-def restart(name, port=DEFAULT_PORT, host=DEFAULT_HOST, root=REPO_ROOT):
+def restart(name, port=DEFAULT_PORT, host=DEFAULT_HOST, root=REPO_ROOT,
+            site_root=None):
     """Stop (if running) and start the site's dev server. Returns
     (PID, resolved port)."""
-    stop(name, root)
-    return start(name, port, host, root)
+    stop(name, root, site_root=site_root)
+    return start(name, port, host, root, site_root)

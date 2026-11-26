@@ -1,15 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Admin — {{ app_name }}{% endblock %}
 {% block content %}
-<div class="admin-container">
+<div class="admin-container admin-two-pane">
     <p><a class="admin-back" href="/">← Back to site</a></p>
     <h1>Admin</h1>
-    <p class="admin-note">Choose a panel to manage it.</p>
-    <nav class="admin-panels admin-panels-landing">
-        {% for label, href in panels %}
-        <a class="admin-panel-link" href="{{ href }}">{{ label }}</a>
-        {% endfor %}
-    </nav>
+    <p class="admin-note">Expand a panel to manage it.</p>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="admin-folders">
+        {% for label, body in panels %}
+        <details class="admin-folder"{% if label == open_label %} open{% endif %}>
+            <summary class="admin-folder-head">
+                <span class="admin-chevron" aria-hidden="true"></span>
+                <span class="admin-folder-title">{{ label }}</span>
+            </summary>
+            <div class="admin-folder-body">{{ body|safe }}</div>
+        </details>
+        {% endfor %}
+    </div>
 </div>
 {% endblock %}
